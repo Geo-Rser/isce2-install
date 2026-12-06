@@ -1,45 +1,52 @@
-# 在wsl ubuntu24中安装遇到的问题： 该skill默认未编译mdx, 干涉结果无法用mdx.py查看。
-请严格按 /install-isce2 技能执行，并结合 /clarify-confirm-before-execute：
-先探测环境 → 给出安装清单 → 等我回复 OK 后再动手。
+请严格按 /install-isce2 执行，并结合 /clarify-confirm-before-execute：
+先探测环境，再给出安装清单；等我回复 OK 后再开始安装。
 
 【目标环境】
-- 系统：WSL Ubuntu-24.04（注意发行版名，不要装错到另一个 Ubuntu）
+- 系统：WSL Ubuntu-24.04（确认发行版名称，避免装到错误的 Ubuntu 实例）
+- 用户名：<USER>（本机 Linux 用户名，例如 sun；以下路径中的 <USER> 请替换为实际用户名）
+- HOME目录：$HOME=/home/<USER>
 - Conda 环境名：isce2
-- 安装根目录（当作技能文档里的 $HOME 布局根）：/home/sun/InSAR_tools/isce2
-- ISCE_HOME 必须以 /isce 结尾：/home/sun/InSAR_tools/isce2/apps/isce
-- 源码：/home/sun/InSAR_tools/isce2/tools/src/isce2
-- SConfig/配置：按所选编译方式放置（scons 用 .../isce2/.isce/SConfigISCE）
+- 安装根目录（对应技能文档中的布局根目录）：$HOME/InSAR_tools/isce2
+- ISCE_HOME（末级目录名必须为 isce）：$HOME/InSAR_tools/isce2/apps/isce
+- 源码目录：$HOME/InSAR_tools/isce2/tools/src/isce2
+- 配置目录：
+  - scons：$HOME/InSAR_tools/isce2/.isce/SConfigISCE
+  - cmake：按技能 linux-cmake 说明放置
 
-【编译方式】（二选一，改这里）
-- BUILD_METHOD: scons          # 或: cmake
-- ENABLE_CUDA: True            # 或: False
-- BUILD_MDX: True              # 必须编译 Motif 版 mdx 二进制（不只是 mdx.py）
+【编译参数】（可改）
+- BUILD_METHOD: scons          # 可选：scons / cmake
+- ENABLE_CUDA: True            # 可选：True / False
+- BUILD_MDX: True              # 必须编译 Motif 版 mdx 二进制（不仅是 mdx.py）
 
-【依赖与版本约束】
-- Python 3.12 + numpy<=1.26.4（除非我另有说明）
-- 全部优先 conda-forge；需要 sudo/apt 时先问我
-- 若探测到 CUDA 13 / 高算力架构（如 sm_120）：按技能 CUDA13 caveats 打补丁（c++17、computeMode 等），不要擅自降级除非我同意
-- gfortran 新版本加 -fallow-argument-mismatch
+【依赖与版本】
+- Python 3.12，并固定 numpy<=1.26.4（除非我另有说明）
+- 优先使用 conda-forge；涉及 sudo/apt 时先征求我同意
+- 若探测到 CUDA 13 或高算力架构（如 sm_120）：按技能中的 CUDA 13 注意事项打补丁（如 C++17、computeMode 等），未经同意不要擅自降级 CUDA
+- 新版 gfortran 需加编译选项：-fallow-argument-mismatch
 
 【环境变量】
-- 不要写 isce2.rc
-- 把必要环境变量写入 ~/.bashrc（含 conda activate isce2、ISCE_HOME、PATH 含 $ISCE_HOME/bin 与 applications）
-- stack：按技能 Option C 拷到 $ISCE_HOME/stack，PATH 只加 topsStack（不要同时加多个 stack）
-- 确保 `mdx.py` 通过 `sh -c mdx` 能找到二进制（即 $ISCE_HOME/bin 在 PATH）
+- 不要单独写 isce2.rc
+- 将必要环境变量写入 ~/.bashrc，至少包括：
+  - source conda，并 conda activate isce2
+  - ISCE_HOME、CUDA 相关路径
+  - PATH 包含 $ISCE_HOME/bin 与 $ISCE_HOME/applications
+- stack 按技能 Option C 复制到 $ISCE_HOME/stack；PATH 只加入 topsStack（不要同时加入多个 stack）
+- 确保 mdx.py 通过 sh 调用 mdx 时能找到二进制，即 $ISCE_HOME/bin 必须在 PATH 中
 
-【MDX 特别要求】（下次务必保留）
-- 必须 scons/cmake 编出 $ISCE_HOME/bin/mdx（Motif C 程序）
-- 不要默认 SKIP_MDX
-- 现代 GCC 下需打 graphx_mdx.c 兼容补丁；注意 okCallBack 声明与定义一致（第三参为 XmFileSelectionBoxCallbackStruct*）
-- mdx 编译选项建议：-DSUN -DIO64 -std=gnu89 + 相关 -Wno-*；避免错误叠加 -D_linux 与 -DSUN 冲突
-- 编完验证：which mdx && mdx（打印版本/用法）&& ldd 无 not found
+【MDX 强制要求】
+- 必须编译并安装 $ISCE_HOME/bin/mdx（Motif C 程序）
+- 禁止默认跳过 mdx（不要 SKIP_MDX）
+- 现代 GCC 下需修补 graphx_mdx.c；okCallBack 的声明与定义必须一致（第三参数为 XmFileSelectionBoxCallbackStruct*）
+- 建议编译选项：-DSUN -DIO64 -std=gnu89，以及必要的 -Wno-*；不要同时错误叠加会冲突的 -D_linux 与 -DSUN
+- 编译完成后验证：which mdx；运行 mdx 能打印版本/用法；ldd 无 missing library
 
-【验收】
-1) import isce
-2) topsApp.py --steps --help
-3) stackSentinel.py -h
-4) which mdx；mdx.py <某个.unw.geo> 不再报 sh: mdx: not found
-5) 若 ENABLE_CUDA=True：检查 GPU 模块（如 PyCuAmpcor）已安装
+【验收标准】
+1. import isce 成功
+2. topsApp.py --steps --help 正常
+3. stackSentinel.py -h 正常
+4. which mdx 指向 $ISCE_HOME/bin/mdx；mdx.py 打开数据时不再出现 sh: mdx: not found
+5. 若 ENABLE_CUDA=True：确认 GPU 相关模块（如 PyCuAmpcor）已安装
 
-【日志】
-- 长编译 tee 到安装根下 build 日志；失败时贴关键 error 行并继续修到验收通过。
+【日志与排错】
+- 长时间编译请 tee 到安装根目录下的 build 日志
+- 失败时定位关键 error 行，修复后继续，直到通过全部验收
